@@ -1602,6 +1602,10 @@
             <textarea id="fmsg" name="message" placeholder="Коротко опишите задачу..."></textarea>
           </div>
           <button type="submit" class="btn btn-primary form-submit">&#128640; Отправить заявку</button>
+          <div id="leadError" role="alert" style="display:none;margin-top:14px;padding:14px;border:1px solid #ff6b6b;border-radius:10px;text-align:center">
+            Не удалось отправить заявку. Попробуйте ещё раз или
+            <a href="https://wa.me/77010770199" target="_blank" rel="noopener" style="color:#25d366;font-weight:700;text-decoration:underline">напишите нам в WhatsApp</a>.
+          </div>
         </form>
         <div class="form-success" id="formSuccess">
           <div class="success-icon">&#9989;</div>
@@ -1737,20 +1741,57 @@
   });
 
   // ---- FORM SUBMIT ----
-  function submitForm(e) {
+  // Заявка уходит в общий приём, оттуда в Telegram. Успех показываем только после подтверждения.
+  const LEAD_URL = 'https://bots.truestlab.com/api/lead';
+
+  async function sendLead(payload) {
+    const res = await fetch(LEAD_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!res.ok) throw new Error('lead_' + res.status);
+  }
+
+  function showLeadError(payload) {
+    const text = ['Здравствуйте! Заявка с ' + payload.source, 'Имя: ' + payload.name, 'Контакт: ' + payload.phone,
+      payload.company && 'Компания: ' + payload.company, payload.product && 'Интересует: ' + payload.product, payload.message]
+      .filter(Boolean).join('\n');
+    const box = document.getElementById('leadError');
+    box.querySelector('a').href = 'https://wa.me/77010770199?text=' + encodeURIComponent(text);
+    box.style.display = 'block';
+  }
+
+  async function submitForm(e) {
     e.preventDefault();
     const form = document.getElementById('contactForm');
-    const success = document.getElementById('formSuccess');
     const btn = form.querySelector('.form-submit');
+    const btnText = btn.textContent;
+    const value = (name) => form.elements[name].value.trim();
+    const payload = {
+      name: value('name'),
+      phone: value('contact'),
+      company: value('company'),
+      product: value('product') ? form.elements.product.selectedOptions[0].textContent.trim() : '',
+      message: value('message'),
+      source: 'b2b.truestlab.com'
+    };
 
     btn.textContent = 'Отправляем...';
     btn.disabled = true;
+    document.getElementById('leadError').style.display = 'none';
 
-    // Simulate send (replace with real endpoint if needed)
-    setTimeout(() => {
+    try {
+      await sendLead(payload);
       form.style.display = 'none';
-      success.style.display = 'block';
-    }, 900);
+      document.getElementById('formSuccess').style.display = 'block';
+    } catch (err) {
+      console.error(err);
+      showLeadError(payload);
+      btn.disabled = false;
+      btn.textContent = btnText;
+    }
   }
 
   // ---- STAT COUNTER ANIMATION ----
